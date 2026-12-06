@@ -1,0 +1,10 @@
+.DS_Store
+/node_modules/
+
+# React Router
+/.react-router/
+/build/
+/.idea
+
+# Local test account for the dev database (never a real account)
+.dev-account

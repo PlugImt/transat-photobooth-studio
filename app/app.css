@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+/* The Transat app's dark theme (transat-app/src/constants/theme.ts). */
+@theme {
+    --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
+    --color-page: #070402;
+    --color-card: #1e1515;
+    --color-card-hover: #2a1e1e;
+    --color-input: #2d2222a3;
+    --color-line: #403d3d;
+    --color-text: #ffe6cc;
+    --color-muted: #a1a1aa;
+    --color-tertiary: #71717a;
+    --color-primary: #ec7f32;
+    --color-primary-hover: #d06a1f;
+    --color-secondary: #0049a8;
+    --color-destructive: #f44336;
+    --color-success: #4caf50;
+    --color-warning: #ffc107;
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+}
+
+html,
+body {
+    background-color: var(--color-page);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    color-scheme: dark;
+}
+
+:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+::selection {
+    background-color: rgba(236, 127, 50, 0.3);
+}
+
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(236, 127, 50, 0.45);
+    border-radius: 8px;
+}
+
+input[type="range"] {
+    accent-color: var(--color-primary);
+}
