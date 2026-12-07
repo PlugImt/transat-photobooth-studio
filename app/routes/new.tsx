@@ -1,11 +1,12 @@
-import {useMemo, useState} from "react";
-import {Link, useLoaderData, useNavigate} from "react-router";
+import {useEffect, useMemo, useState} from "react";
+import {Link, useLoaderData, useNavigate, useSearchParams} from "react-router";
 import {FaArrowLeft} from "react-icons/fa";
 
 import {RequireLogin} from "../lib/auth";
 import {studioExamples} from "../lib/examples.server";
 import {
     BLANK_PRESETS, boothPresets, documentFromPreset, PHOTO_ASPECTS, type PhotoAspect, photoTint, type Preset, studioApi,
+    type StudioEvent,
 } from "../lib/studio";
 import {Button, Card, Modal} from "../lib/ui";
 import {Header} from "./home";
@@ -25,7 +26,18 @@ export default function NewDesign() {
 function PresetPicker() {
     const {examples} = useLoaderData<typeof loader>();
     const navigate = useNavigate();
+    // From an event's page: the collage goes in it, and starts from the event's photo format.
+    const [params] = useSearchParams();
+    const eventId = Number(params.get("event")) || undefined;
+    const [event, setEvent] = useState<StudioEvent | null>(null);
     const [aspect, setAspect] = useState<PhotoAspect>("RATIO_3_2");
+    useEffect(() => {
+        if (!eventId) return;
+        studioApi.event(eventId).then((e) => {
+            setEvent(e);
+            setAspect(e.photo_aspect);
+        }).catch(() => undefined);
+    }, [eventId]);
     const presets = useMemo(() => boothPresets(aspect), [aspect]);
     const [error, setError] = useState("");
     const [creating, setCreating] = useState<string | null>(null);
@@ -36,7 +48,7 @@ function PresetPicker() {
         setError("");
         try {
             const name = p.id.startsWith("BLANK_") ? "Mon collage" : p.title;
-            const design = await studioApi.create(name, p.id, documentFromPreset(p));
+            const design = await studioApi.create(name, p.id, documentFromPreset(p), eventId);
             navigate(`/collage/${design.id}`);
         } catch (e) {
             setError((e as Error).message);
@@ -48,7 +60,9 @@ function PresetPicker() {
         <div className="min-h-screen">
             <Header/>
             <main className="mx-auto max-w-6xl px-4 py-8">
-                <Link to="/" className="inline-flex items-center gap-2 text-sm text-muted hover:text-text"><FaArrowLeft/> Mes collages</Link>
+                <Link to={eventId ? `/evenement/${eventId}` : "/"} className="inline-flex items-center gap-2 text-sm text-muted hover:text-text">
+                    <FaArrowLeft/> {eventId ? (event?.name ?? "L'évènement") : "Mes évènements"}
+                </Link>
                 <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
                     <div>
                         <h1 className="text-2xl font-bold">Choisis une mise en page</h1>

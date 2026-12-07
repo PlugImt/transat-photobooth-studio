@@ -83,7 +83,7 @@ export function Badge({children, tone = "primary"}: { children: ReactNode; tone?
         muted: "bg-line/70 text-muted",
         success: "bg-success/20 text-success",
     };
-    return <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold", tones[tone])}>{children}</span>;
+    return <span className={cn("inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold", tones[tone])}>{children}</span>;
 }
 
 export function Logo() {

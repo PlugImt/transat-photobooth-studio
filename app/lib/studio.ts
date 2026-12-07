@@ -59,6 +59,8 @@ export interface DesignSummary {
     code: string;
     name: string;
     preset: string;
+    /** The event the collage belongs to, if any. */
+    event_id: number | null;
     revision: number;
     width: number;
     height: number;
@@ -183,6 +185,55 @@ export function setToken(token: string | null) {
     else localStorage.removeItem(TOKEN_KEY);
 }
 
+/* ---------- Events ---------- */
+
+/** A collage of an event, as the event lists it. */
+export interface EventDesign {
+    id: number;
+    code: string;
+    name: string;
+    revision: number;
+    photo_count: number;
+    has_preview: boolean;
+    updated_at: string;
+}
+
+/** An event: a folder of collages with the settings the booth applies, brought to a booth with its code. */
+export interface StudioEvent {
+    id: number;
+    code: string;
+    name: string;
+    /** yyyy-mm-dd */
+    date: string;
+    photo_aspect: PhotoAspect;
+    max_prints_per_session: number;
+    approval_required: boolean;
+    designs: EventDesign[];
+    created_at: string;
+    updated_at: string;
+}
+
+export interface StudioEventInput {
+    name: string;
+    date: string;
+    photo_aspect: PhotoAspect;
+    max_prints_per_session: number;
+    approval_required: boolean;
+}
+
+export const MAX_EVENT_DESIGNS = 6;
+export const MAX_PRINTS = 20;
+
+export function formatDay(date: string): string {
+    const [y, m, d] = date.split("-").map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString("fr-FR", {weekday: "long", day: "numeric", month: "long", year: "numeric"});
+}
+
+export function today(): string {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export class ApiError extends Error {
     constructor(public status: number, message: string) {
         super(message);
@@ -193,6 +244,11 @@ export class ApiError extends Error {
 function frenchError(status: number, message: string): string {
     if (status === 401) return "Ta session a expiré : reconnecte-toi.";
     if (status === 409 && message.includes("changed elsewhere")) return "Ce collage a été modifié dans un autre onglet : recharge la page.";
+    if (message.includes("at most 6 collages")) return "Un évènement contient au plus 6 collages (les emplacements de la borne).";
+    if (message.includes("prints per session")) return "Le nombre de tirages doit être entre 1 et 20.";
+    if (message === "event name is required") return "Donne un nom à l'évènement.";
+    if (message.includes("event date")) return "Choisis une date.";
+    if (message === "event not found") return "Cet évènement n'existe plus.";
     if (status === 413) return "Fichier trop lourd.";
     if (status === 429) return "Trop de requêtes, patiente quelques secondes.";
     if (message === "Invalid credentials") return "Email ou mot de passe incorrect.";
@@ -233,8 +289,15 @@ export const studioApi = {
     login: (email: string, password: string) => call<{ token: string }>("POST", "auth/login", {email, password}),
     list: () => call<{ designs: DesignSummary[]; lifetime_days: number }>("GET", "photobooth/studio/designs"),
     get: (id: number) => call<Design>("GET", `photobooth/studio/designs/${id}`),
-    create: (name: string, preset: string, document: DesignDocument) =>
-        call<Design>("POST", "photobooth/studio/designs", {name, preset, document}),
+    create: (name: string, preset: string, document: DesignDocument, eventId?: number) =>
+        call<Design>("POST", "photobooth/studio/designs", {name, preset, document, event_id: eventId ?? 0}),
+    /** Puts a collage in an event, or takes it out with 0. */
+    moveDesign: (id: number, eventId: number) => call<Design>("PUT", `photobooth/studio/designs/${id}/event`, {event_id: eventId}),
+    events: () => call<{ events: StudioEvent[]; max_designs: number }>("GET", "photobooth/studio/events"),
+    event: (id: number) => call<StudioEvent>("GET", `photobooth/studio/events/${id}`),
+    createEvent: (input: StudioEventInput) => call<StudioEvent>("POST", "photobooth/studio/events", input),
+    updateEvent: (id: number, input: StudioEventInput) => call<StudioEvent>("PUT", `photobooth/studio/events/${id}`, input),
+    removeEvent: (id: number) => call<{ ok: boolean }>("DELETE", `photobooth/studio/events/${id}`),
     update: (id: number, name: string, revision: number, document: DesignDocument) =>
         call<Design>("PUT", `photobooth/studio/designs/${id}`, {name, revision, document}),
     remove: (id: number) => call<{ ok: boolean }>("DELETE", `photobooth/studio/designs/${id}`),

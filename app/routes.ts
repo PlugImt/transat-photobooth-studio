@@ -4,5 +4,6 @@ export default [
     index("routes/home.tsx"),
     route("/nouveau", "routes/new.tsx"),
     route("/collage/:id", "routes/editor.tsx"),
+    route("/evenement/:id", "routes/event.tsx"),
     route("/api/*", "routes/api.ts"),
 ] satisfies RouteConfig;

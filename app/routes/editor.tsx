@@ -40,7 +40,7 @@ function EditorLoader() {
         return (
             <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
                 <p className="text-lg font-semibold">{error}</p>
-                <Link to="/"><Button>Retour à mes collages</Button></Link>
+                <Link to="/"><Button>Retour à mes évènements</Button></Link>
             </main>
         );
     }
@@ -627,6 +627,7 @@ function Editor({initial}: { initial: Design }) {
                 onUndo={undo}
                 onRedo={redo}
                 code={meta.code}
+                eventId={meta.event_id}
                 onSend={() => {
                     void save();
                     setSendOpen(true);
@@ -863,9 +864,9 @@ function Selection({layer: l, scale, onMove, onResize, onRotate}: {
 
 /* ---------- Bars and panels ---------- */
 
-function TopBar({name, onName, saveState, saveError, canUndo, canRedo, onUndo, onRedo, code, onSend}: {
+function TopBar({name, onName, saveState, saveError, canUndo, canRedo, onUndo, onRedo, code, eventId, onSend}: {
     name: string; onName: (v: string) => void; saveState: SaveState; saveError: string; canUndo: boolean; canRedo: boolean;
-    onUndo: () => void; onRedo: () => void; code: string; onSend: () => void;
+    onUndo: () => void; onRedo: () => void; code: string; eventId: number | null; onSend: () => void;
 }) {
     const status = {
         saved: <span className="flex items-center gap-1.5 text-success"><FaCheck/> Enregistré</span>,
@@ -875,7 +876,8 @@ function TopBar({name, onName, saveState, saveError, canUndo, canRedo, onUndo, o
     }[saveState];
     return (
         <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-page px-3">
-            <Link to="/" title="Mes collages" className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-line/70"><FaArrowLeft/></Link>
+            <Link to={eventId ? `/evenement/${eventId}` : "/"} title={eventId ? "Retour à l'évènement" : "Mes évènements"}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-line/70"><FaArrowLeft/></Link>
             <input
                 value={name}
                 onChange={(e) => onName(e.target.value)}

@@ -1,9 +1,13 @@
 import {useEffect, useState} from "react";
 import {Link, useNavigate} from "react-router";
-import {FaCopy, FaPlus, FaRegTrashAlt, FaSignOutAlt} from "react-icons/fa";
+import {FaCopy, FaFolderMinus, FaFolderPlus, FaPlus, FaRegTrashAlt, FaSignOutAlt} from "react-icons/fa";
 
 import {logout, RequireLogin} from "../lib/auth";
-import {type DesignSummary, formatCode, formatDate, studioApi} from "../lib/studio";
+import {EventForm} from "../lib/events";
+import {
+    type DesignSummary, formatCode, formatDate, formatDay, MAX_EVENT_DESIGNS, type StudioEvent, type StudioEventInput,
+    studioApi, today,
+} from "../lib/studio";
 import {Badge, Button, Card, IconButton, Logo, Modal, Spinner} from "../lib/ui";
 
 export default function Home() {
@@ -31,16 +35,20 @@ export function Header({children}: { children?: React.ReactNode }) {
 function Designs() {
     const navigate = useNavigate();
     const [designs, setDesigns] = useState<DesignSummary[] | null>(null);
+    const [events, setEvents] = useState<StudioEvent[] | null>(null);
     const [lifetime, setLifetime] = useState(365);
     const [error, setError] = useState("");
     const [deleting, setDeleting] = useState<DesignSummary | null>(null);
+    const [filing, setFiling] = useState<DesignSummary | null>(null);
+    const [creatingEvent, setCreatingEvent] = useState(false);
     const [busy, setBusy] = useState(false);
 
     async function load() {
         try {
-            const res = await studioApi.list();
-            setDesigns(res.designs);
-            setLifetime(res.lifetime_days);
+            const [d, e] = await Promise.all([studioApi.list(), studioApi.events()]);
+            setDesigns(d.designs);
+            setLifetime(d.lifetime_days);
+            setEvents(e.events);
         } catch (e) {
             setError((e as Error).message);
         }
@@ -75,36 +83,99 @@ function Designs() {
         }
     }
 
+    async function file(event: StudioEvent) {
+        if (!filing) return;
+        setBusy(true);
+        try {
+            await studioApi.moveDesign(filing.id, event.id);
+            setFiling(null);
+            await load();
+        } catch (e) {
+            setError((e as Error).message);
+            setFiling(null);
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    const loose = designs?.filter((d) => d.event_id === null) ?? null;
+    const loading = (designs === null || events === null) && !error;
+
     return (
         <div className="min-h-screen">
             <Header>
+                <Button variant="secondary" onClick={() => setCreatingEvent(true)}><FaFolderPlus/> Nouvel évènement</Button>
                 <Link to="/nouveau"><Button><FaPlus/> Nouveau collage</Button></Link>
             </Header>
             <main className="mx-auto max-w-6xl px-4 py-8">
-                <h1 className="text-2xl font-bold">Mes collages</h1>
+                <h1 className="text-2xl font-bold">Mes évènements</h1>
                 <p className="mt-1 text-sm text-muted">
-                    Tes collages sont gardés {lifetime === 365 ? "un an" : `${lifetime} jours`} après leur création, puis supprimés.
+                    Un évènement regroupe jusqu'à {MAX_EVENT_DESIGNS} collages avec sa date, sa limite de tirages et la
+                    validation des photos. La borne le récupère en entier avec son code.
                 </p>
 
                 <HowTo/>
 
                 {error && <p className="mt-6 rounded-lg bg-destructive/15 px-4 py-3 text-sm text-destructive">{error}</p>}
-                {designs === null && !error && <div className="mt-16 flex justify-center"><Spinner/></div>}
-                {designs?.length === 0 && (
-                    <Card className="mt-8 flex flex-col items-center gap-4 py-12 text-center">
-                        <p className="text-lg font-semibold">Aucun collage pour l'instant</p>
-                        <p className="max-w-sm text-sm text-muted">Pars d'une mise en page de la borne ou d'une feuille vierge.</p>
-                        <Link to="/nouveau"><Button size="lg"><FaPlus/> Créer mon premier collage</Button></Link>
-                    </Card>
-                )}
-                {designs && designs.length > 0 && (
+                {loading && <div className="mt-16 flex justify-center"><Spinner/></div>}
+
+                {events && (
                     <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                        {designs.map((d) => (
-                            <DesignCard key={d.id} design={d} busy={busy} onDuplicate={() => duplicate(d)} onDelete={() => setDeleting(d)}/>
-                        ))}
+                        {events.map((e) => <EventCard key={e.id} event={e}/>)}
+                        <button type="button" onClick={() => setCreatingEvent(true)}
+                                className="flex min-h-48 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-[1.5px] border-dashed border-line text-muted transition-colors hover:border-primary/60 hover:text-text">
+                            <FaFolderPlus className="text-2xl"/>
+                            <span className="font-semibold">Nouvel évènement</span>
+                        </button>
                     </div>
                 )}
+
+                {loose && (
+                    <>
+                        <h2 className="mt-14 text-xl font-bold">Collages hors évènement</h2>
+                        <p className="mt-1 text-sm text-muted">
+                            Gardés {lifetime === 365 ? "un an" : `${lifetime} jours`} après leur création. Range-les dans un
+                            évènement, ou importe-les un par un depuis le panneau admin de la borne.
+                        </p>
+                        {loose.length === 0 && (
+                            <Card className="mt-6 flex flex-col items-center gap-3 py-10 text-center">
+                                <p className="text-sm text-muted">Aucun collage en dehors de tes évènements.</p>
+                                <Link to="/nouveau"><Button variant="secondary"><FaPlus/> Nouveau collage</Button></Link>
+                            </Card>
+                        )}
+                        {loose.length > 0 && (
+                            <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                                {loose.map((d) => (
+                                    <DesignCard key={d.id} design={d} busy={busy} onDuplicate={() => duplicate(d)}
+                                                onDelete={() => setDeleting(d)}
+                                                onFile={events && events.length > 0 ? () => setFiling(d) : undefined}/>
+                                ))}
+                            </div>
+                        )}
+                    </>
+                )}
             </main>
+
+            <NewEventModal open={creatingEvent} onClose={() => setCreatingEvent(false)}
+                           onCreated={(e) => navigate(`/evenement/${e.id}`)}/>
+
+            <Modal open={!!filing} onClose={() => setFiling(null)} title="Ranger dans un évènement">
+                <div className="flex flex-col gap-2">
+                    {events?.map((e) => {
+                        const full = e.designs.length >= MAX_EVENT_DESIGNS;
+                        return (
+                            <button key={e.id} type="button" disabled={full || busy} onClick={() => file(e)}
+                                    className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border-[1.5px] border-line px-4 py-3 text-left transition-colors hover:border-primary/60 disabled:cursor-not-allowed disabled:opacity-50">
+                                <span>
+                                    <span className="block font-semibold">{e.name}</span>
+                                    <span className="block text-xs text-muted">{formatDay(e.date)}</span>
+                                </span>
+                                <Badge tone={full ? "muted" : "primary"}>{e.designs.length}/{MAX_EVENT_DESIGNS}</Badge>
+                            </button>
+                        );
+                    })}
+                </div>
+            </Modal>
 
             <Modal open={!!deleting} onClose={() => setDeleting(null)} title="Supprimer ce collage ?">
                 <p className="text-sm text-muted">
@@ -120,11 +191,43 @@ function Designs() {
     );
 }
 
+/** Creates an event from its settings, then hands it over. */
+export function NewEventModal({open, onClose, onCreated}:
+                              { open: boolean; onClose: () => void; onCreated: (e: StudioEvent) => void }) {
+    const [value, setValue] = useState<StudioEventInput>(() => ({
+        name: "", date: today(), photo_aspect: "RATIO_3_2", max_prints_per_session: 5, approval_required: true,
+    }));
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+
+    async function create() {
+        setBusy(true);
+        setError("");
+        try {
+            onCreated(await studioApi.createEvent(value));
+        } catch (e) {
+            setError((e as Error).message);
+            setBusy(false);
+        }
+    }
+
+    return (
+        <Modal open={open} onClose={onClose} title="Nouvel évènement" wide>
+            <EventForm value={value} onChange={setValue}/>
+            {error && <p className="mt-4 rounded-lg bg-destructive/15 px-4 py-3 text-sm text-destructive">{error}</p>}
+            <div className="mt-6 flex justify-end gap-2">
+                <Button variant="ghost" onClick={onClose}>Annuler</Button>
+                <Button loading={busy} disabled={!value.name.trim()} onClick={create}>Créer l'évènement</Button>
+            </div>
+        </Modal>
+    );
+}
+
 function HowTo() {
     const steps = [
-        ["Compose", "Choisis une mise en page, puis place le fond, les photos, tes images et tes textes."],
-        ["Note le code", "Chaque collage a un code de 6 caractères, affiché dans l'éditeur."],
-        ["Tape-le sur la borne", "Panneau admin de la borne → Layouts → « Importer un collage » → le code. C'est tout."],
+        ["Crée un évènement", "Nom, date, limite de tirages et validation des photos."],
+        ["Ajoute tes collages", `Jusqu'à ${MAX_EVENT_DESIGNS}, à partir des mises en page de la borne ou d'une feuille vierge.`],
+        ["Tape son code sur la borne", "Accueil → « Choisir l'évènement » → « Importer avec un code ». Tout est installé."],
     ];
     return (
         <div className="mt-6 grid gap-3 sm:grid-cols-3">
@@ -141,7 +244,43 @@ function HowTo() {
     );
 }
 
-function DesignPreview({design}: { design: DesignSummary }) {
+function EventCard({event: e}: { event: StudioEvent }) {
+    return (
+        <Link to={`/evenement/${e.id}`}>
+            <Card className="flex h-full flex-col gap-3 px-4 transition-colors hover:border-primary/60">
+                <div className="grid h-32 grid-cols-3 grid-rows-2 gap-1.5 rounded-lg bg-page/60 p-2">
+                    {Array.from({length: MAX_EVENT_DESIGNS}, (_, i) => e.designs[i]
+                        ? <Thumb key={e.designs[i].id} design={e.designs[i]}/>
+                        : <div key={i} className="rounded-sm border border-dashed border-line/70"/>)}
+                </div>
+                <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                        <p className="truncate font-semibold">{e.name}</p>
+                        <p className="text-xs text-muted first-letter:uppercase">{formatDay(e.date)}</p>
+                    </div>
+                    <Badge>{formatCode(e.code)}</Badge>
+                </div>
+                <div className="flex flex-wrap gap-1.5 border-t border-line pt-3">
+                    <Badge tone="muted">{e.designs.length}/{MAX_EVENT_DESIGNS} collages</Badge>
+                    <Badge tone="muted">{e.max_prints_per_session} tirage{e.max_prints_per_session > 1 ? "s" : ""} max.</Badge>
+                    <Badge tone={e.approval_required ? "muted" : "success"}>{e.approval_required ? "Validation" : "Publication directe"}</Badge>
+                </div>
+            </Card>
+        </Link>
+    );
+}
+
+/** A collage's thumbnail, small. */
+export function Thumb({design}: { design: { id: number; has_preview: boolean; revision: number } }) {
+    const url = usePreview(design);
+    return (
+        <div className="flex h-full min-h-0 w-full items-center justify-center overflow-hidden rounded-sm">
+            {url ? <img src={url} alt="" className="max-h-full max-w-full rounded-[2px]"/> : <div className="h-full w-full rounded-sm bg-white/80"/>}
+        </div>
+    );
+}
+
+function usePreview(design: { id: number; has_preview: boolean; revision: number }): string | null {
     const [url, setUrl] = useState<string | null>(null);
     useEffect(() => {
         if (!design.has_preview) return;
@@ -156,6 +295,11 @@ function DesignPreview({design}: { design: DesignSummary }) {
             if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
     }, [design.id, design.has_preview, design.revision]);
+    return url;
+}
+
+export function DesignPreview({design}: { design: DesignSummary }) {
+    const url = usePreview(design);
     const portrait = design.height > design.width;
     return (
         <div className="flex h-52 items-center justify-center rounded-lg bg-page/60 p-3">
@@ -166,8 +310,9 @@ function DesignPreview({design}: { design: DesignSummary }) {
     );
 }
 
-function DesignCard({design, busy, onDuplicate, onDelete}:
-                    { design: DesignSummary; busy: boolean; onDuplicate: () => void; onDelete: () => void }) {
+export function DesignCard({design, busy, onDuplicate, onDelete, onFile, onUnfile}: {
+    design: DesignSummary; busy: boolean; onDuplicate: () => void; onDelete?: () => void; onFile?: () => void; onUnfile?: () => void;
+}) {
     return (
         <Card className="flex flex-col gap-3 px-4 transition-colors hover:border-primary/60">
             <Link to={`/collage/${design.id}`} className="flex flex-col gap-3">
@@ -189,8 +334,10 @@ function DesignCard({design, busy, onDuplicate, onDelete}:
                         : `Supprimé le ${formatDate(design.expires_at)}`}
                 </p>
                 <div className="flex">
+                    {onFile && <IconButton label="Ranger dans un évènement" disabled={busy} onClick={onFile}><FaFolderPlus/></IconButton>}
+                    {onUnfile && <IconButton label="Retirer de l'évènement" disabled={busy} onClick={onUnfile}><FaFolderMinus/></IconButton>}
                     <IconButton label="Dupliquer" disabled={busy} onClick={onDuplicate}><FaCopy/></IconButton>
-                    <IconButton label="Supprimer" disabled={busy} onClick={onDelete} className="hover:text-destructive"><FaRegTrashAlt/></IconButton>
+                    {onDelete && <IconButton label="Supprimer" disabled={busy} onClick={onDelete} className="hover:text-destructive"><FaRegTrashAlt/></IconButton>}
                 </div>
             </div>
         </Card>
