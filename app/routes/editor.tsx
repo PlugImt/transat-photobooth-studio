@@ -1,8 +1,8 @@
 import {type ChangeEvent, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
-import {Link, useParams} from "react-router";
+import {Link, useNavigate, useParams} from "react-router";
 import {
     FaAlignCenter, FaAlignLeft, FaAlignRight, FaArrowLeft, FaBold, FaCamera, FaCheck, FaClone,
-    FaCopy, FaExclamationTriangle, FaEye, FaEyeSlash, FaFillDrip, FaFont, FaImage, FaItalic, FaLock, FaLockOpen, FaRedo,
+    FaExclamationTriangle, FaEye, FaEyeSlash, FaFillDrip, FaFont, FaImage, FaItalic, FaLock, FaLockOpen, FaRedo,
     FaRegTrashAlt, FaTimes, FaUndo,
 } from "react-icons/fa";
 import {MdFlipToBack, MdFlipToFront} from "react-icons/md";
@@ -10,10 +10,10 @@ import {MdFlipToBack, MdFlipToFront} from "react-icons/md";
 import {RequireLogin} from "../lib/auth";
 import {
     ApiError, BLEED_PX, compactShots, type Design, type DesignDocument, type DesignLayer, type DesignText, drawText, FONTS,
-    fontCss, formatCode, formatDate, layerLabel, loadAssetImage, loadFont, MAX_SHOTS, newId, normalizeImage, photoCount,
-    photoTint, rasterizeText, renderDesign, studioApi, textHeight, textKey, toBlob,
+    fontCss, formatCode, layerLabel, loadAssetImage, loadFont, MAX_SHOTS, newId, normalizeImage, photoCount,
+    MAX_EVENT_DESIGNS, photoTint, rasterizeText, renderDesign, type StudioEvent, studioApi, textHeight, textKey, toBlob,
 } from "../lib/studio";
-import {Badge, Button, cn, IconButton, Modal, Spinner} from "../lib/ui";
+import {Button, cn, IconButton, Modal, Spinner} from "../lib/ui";
 
 export default function EditorPage() {
     return (
@@ -111,7 +111,11 @@ function Editor({initial}: { initial: Design }) {
     const [saveError, setSaveError] = useState("");
     const [notice, setNotice] = useState("");
     const [uploading, setUploading] = useState(0);
-    const [sendOpen, setSendOpen] = useState(false);
+    const [savedOpen, setSavedOpen] = useState(false);
+    const [finishing, setFinishing] = useState(false);
+    /** The event the collage belongs to: the breadcrumb, and whether another collage still fits. */
+    const [event, setEvent] = useState<StudioEvent | null>(null);
+    const navigate = useNavigate();
     const [guides, setGuides] = useState<{ v: number[]; h: number[] }>({v: [], h: []});
 
     const docRef = useRef(doc);
@@ -126,6 +130,10 @@ function Editor({initial}: { initial: Design }) {
     const lastPreview = useRef(0);
     const imagesRef = useRef(images);
     imagesRef.current = images;
+
+    useEffect(() => {
+        studioApi.event(initial.event_id).then(setEvent).catch(() => undefined);
+    }, [initial.event_id]);
 
     // The texts saved with the design were drawn from what they show now.
     useEffect(() => {
@@ -209,8 +217,9 @@ function Editor({initial}: { initial: Design }) {
 
     /* ----- Saving ----- */
 
-    const save = useCallback(async () => {
-        if (savingRef.current || !dirtyRef.current) return;
+    /** Saves the pending changes; false when the save failed. */
+    const save = useCallback(async (): Promise<boolean> => {
+        if (savingRef.current || !dirtyRef.current) return true;
         savingRef.current = true;
         dirtyRef.current = false;
         setSaveState("saving");
@@ -242,15 +251,40 @@ function Editor({initial}: { initial: Design }) {
             }
             setSaveError("");
             setSaveState(dirtyRef.current ? "dirty" : "saved");
+            return true;
         } catch (e) {
             dirtyRef.current = true;
             setSaveState("error");
             setSaveError((e as Error).message);
+            return false;
         } finally {
             savingRef.current = false;
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [designId]);
+
+    /** Waits for the save under way, then saves what is left and the thumbnail: what "Enregistrer" does. */
+    async function flush(): Promise<boolean> {
+        for (let i = 0; i < 5; i++) {
+            while (savingRef.current) await new Promise((r) => setTimeout(r, 100));
+            if (!dirtyRef.current) break;
+            if (!(await save())) return false;
+        }
+        if (dirtyRef.current) return false;
+        lastPreview.current = Date.now();
+        await savePreview();
+        return true;
+    }
+
+    /** Saves, then opens [to]; stays on the editor if the save failed. */
+    async function saveThen(to?: string) {
+        setFinishing(true);
+        const ok = await flush();
+        setFinishing(false);
+        if (!ok) return;
+        if (to) navigate(to);
+        else setSavedOpen(true);
+    }
 
     async function savePreview() {
         const d = docRef.current;
@@ -626,12 +660,10 @@ function Editor({initial}: { initial: Design }) {
                 canRedo={history.future.length > 0}
                 onUndo={undo}
                 onRedo={redo}
-                code={meta.code}
+                event={event}
                 eventId={meta.event_id}
-                onSend={() => {
-                    void save();
-                    setSendOpen(true);
-                }}
+                saving={finishing}
+                onSave={() => void saveThen()}
             />
             <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
                 <div
@@ -721,7 +753,8 @@ function Editor({initial}: { initial: Design }) {
                     </div>
                 </aside>
             </div>
-            <SendModal open={sendOpen} onClose={() => setSendOpen(false)} design={meta} shots={shots} formats={formats} saveState={saveState}/>
+            <SavedModal open={savedOpen} onClose={() => setSavedOpen(false)} event={event} eventId={meta.event_id}
+                        shots={shots} formats={formats} busy={finishing} onGo={(to) => void saveThen(to)}/>
         </div>
     );
 }
@@ -864,9 +897,9 @@ function Selection({layer: l, scale, onMove, onResize, onRotate}: {
 
 /* ---------- Bars and panels ---------- */
 
-function TopBar({name, onName, saveState, saveError, canUndo, canRedo, onUndo, onRedo, code, eventId, onSend}: {
+function TopBar({name, onName, saveState, saveError, canUndo, canRedo, onUndo, onRedo, event, eventId, saving, onSave}: {
     name: string; onName: (v: string) => void; saveState: SaveState; saveError: string; canUndo: boolean; canRedo: boolean;
-    onUndo: () => void; onRedo: () => void; code: string; eventId: number | null; onSend: () => void;
+    onUndo: () => void; onRedo: () => void; event: StudioEvent | null; eventId: number; saving: boolean; onSave: () => void;
 }) {
     const status = {
         saved: <span className="flex items-center gap-1.5 text-success"><FaCheck/> Enregistré</span>,
@@ -876,25 +909,27 @@ function TopBar({name, onName, saveState, saveError, canUndo, canRedo, onUndo, o
     }[saveState];
     return (
         <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-page px-3">
-            <Link to={eventId ? `/evenement/${eventId}` : "/"} title={eventId ? "Retour à l'évènement" : "Mes évènements"}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-line/70"><FaArrowLeft/></Link>
-            <input
-                value={name}
-                onChange={(e) => onName(e.target.value)}
-                maxLength={60}
-                aria-label="Nom du collage"
-                className="h-9 w-40 min-w-0 rounded-lg bg-transparent px-2 font-semibold outline-none hover:bg-input focus:bg-input sm:w-64"
-            />
+            <Link to={`/evenement/${eventId}`} title="Retour à l'évènement"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-line/70"><FaArrowLeft/></Link>
+            <nav aria-label="Fil d'Ariane" className="flex min-w-0 items-center gap-1 text-sm">
+                <Link to="/" className="hidden shrink-0 text-muted hover:text-text lg:inline">Mes évènements</Link>
+                <span className="hidden text-tertiary lg:inline">/</span>
+                <Link to={`/evenement/${eventId}`} title="Évènement de ce collage"
+                      className="hidden max-w-48 truncate text-muted hover:text-text sm:inline">{event?.name ?? "Évènement"}</Link>
+                <span className="hidden text-tertiary sm:inline">/</span>
+                <input
+                    value={name}
+                    onChange={(e) => onName(e.target.value)}
+                    maxLength={60}
+                    aria-label="Nom du collage"
+                    className="h-9 w-36 min-w-0 rounded-lg bg-transparent px-2 font-semibold outline-none hover:bg-input focus:bg-input sm:w-56"
+                />
+            </nav>
             <div className="hidden min-w-0 truncate text-xs md:block">{status}</div>
             <div className="ml-auto flex items-center gap-1">
                 <IconButton label="Annuler (Ctrl+Z)" disabled={!canUndo} onClick={onUndo}><FaUndo/></IconButton>
                 <IconButton label="Rétablir (Ctrl+Maj+Z)" disabled={!canRedo} onClick={onRedo}><FaRedo/></IconButton>
-                <button type="button" onClick={onSend} title="Code à taper sur la borne"
-                        className="ml-2 hidden cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-1.5 sm:flex hover:border-primary">
-                    <span className="text-xs text-muted">Code borne</span>
-                    <span className="font-mono text-base font-bold tracking-widest text-primary">{formatCode(code)}</span>
-                </button>
-                <Button className="ml-2" onClick={onSend}>Envoyer sur la borne</Button>
+                <Button className="ml-2" loading={saving} onClick={onSave}>Enregistrer</Button>
             </div>
         </header>
     );
@@ -1242,37 +1277,32 @@ function LayerIcon({layer: l, image}: { layer: DesignLayer; image?: HTMLImageEle
     );
 }
 
-function SendModal({open, onClose, design, shots, formats, saveState}: {
-    open: boolean; onClose: () => void; design: Design; shots: number; formats: PhotoFormats; saveState: SaveState;
+/** After "Enregistrer": what the booth needs to get the change, and where to go next. */
+function SavedModal({open, onClose, event, eventId, shots, formats, busy, onGo}: {
+    open: boolean; onClose: () => void; event: StudioEvent | null; eventId: number; shots: number; formats: PhotoFormats;
+    busy: boolean; onGo: (to: string) => void;
 }) {
-    const [copied, setCopied] = useState(false);
+    const full = !!event && event.designs.length >= MAX_EVENT_DESIGNS;
     return (
-        <Modal open={open} onClose={onClose} title="Mettre ce collage sur la borne">
-            <div className="flex flex-col items-center gap-2 rounded-xl bg-page px-4 py-5">
-                <span className="text-xs uppercase tracking-wider text-muted">Code du collage</span>
-                <span className="font-mono text-4xl font-bold tracking-[0.3em] text-primary">{formatCode(design.code)}</span>
-                <Button size="sm" variant="ghost" onClick={() => {
-                    void navigator.clipboard?.writeText(design.code);
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1500);
-                }}>{copied ? <><FaCheck/> Copié</> : <><FaCopy/> Copier</>}</Button>
-            </div>
-            <ol className="mt-5 flex flex-col gap-2 text-sm">
-                <li><span className="font-semibold text-primary">1.</span> Sur la borne, ouvre le panneau admin.</li>
-                <li><span className="font-semibold text-primary">2.</span> Onglet <span className="font-semibold">Layouts</span> → <span className="font-semibold">Importer un collage</span>.</li>
-                <li><span className="font-semibold text-primary">3.</span> Tape le code : le collage s'ajoute à l'événement en cours. Pas besoin de te reconnecter ni d'attendre une validation.</li>
-            </ol>
-            <p className="mt-4 text-xs text-muted">
-                Tu as modifié le collage après l'avoir importé ? Retape le code sur la borne pour récupérer la nouvelle version.
+        <Modal open={open} onClose={onClose} title="Collage enregistré">
+            <p className="text-sm text-muted">
+                Il fait partie de l'évènement <span className="font-semibold text-text">{event?.name ?? "…"}</span>
+                {event && <> (code <span className="whitespace-nowrap font-mono font-bold text-primary">{formatCode(event.code)}</span>)</>}.
+            </p>
+            <p className="mt-3 rounded-lg bg-page/70 px-3 py-2 text-sm text-muted">
+                Si la borne a déjà l'évènement, mets-le à jour pour récupérer ce collage :
+                <span className="font-semibold text-text"> Admin → Événement → Mettre à jour</span>. Sinon, tape le code de
+                l'évènement sur la borne.
             </p>
             {formats.mixed && <div className="mt-3"><FormatWarning/></div>}
-            {shots === 0 && <p className="mt-3 rounded-lg bg-warning/15 px-3 py-2 text-sm text-warning">Ajoute au moins une photo : sans photo, la borne refusera ce collage.</p>}
-            {saveState !== "saved" && <p className="mt-3 text-xs text-muted">Les dernières modifications sont en cours d'enregistrement.</p>}
-            <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-xs text-tertiary">
-                <span>{design.applied_count > 0 && design.last_applied_at
-                    ? `Importé ${design.applied_count} fois, dernière fois le ${formatDate(design.last_applied_at)}`
-                    : "Pas encore importé sur une borne"}</span>
-                <Badge tone="muted">Supprimé le {formatDate(design.expires_at)}</Badge>
+            {shots === 0 && <p className="mt-3 rounded-lg bg-warning/15 px-3 py-2 text-sm text-warning">Ajoute au moins une photo : sans photo, la borne ne pourra pas utiliser ce collage.</p>}
+            <div className="mt-5 flex flex-col gap-2">
+                <Button disabled={busy} onClick={() => onGo(`/evenement/${eventId}`)}>Retour à l'évènement</Button>
+                <Button variant="secondary" disabled={busy || full} onClick={() => onGo(`/nouveau?event=${eventId}`)}
+                        title={full ? `L'évènement a déjà ${MAX_EVENT_DESIGNS} collages` : undefined}>
+                    Créer un autre collage dans cet évènement
+                </Button>
+                <Button variant="ghost" onClick={onClose}>Continuer à modifier</Button>
             </div>
         </Modal>
     );

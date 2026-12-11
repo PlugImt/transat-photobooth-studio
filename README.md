@@ -4,9 +4,20 @@ The site at **photobooth.transat.dev** where Transat users design the collage th
 of the booth's layouts or a blank 10×15 cm sheet, then place the background, the guests' photos, pictures (logos,
 stickers, overlays) and texts. Every layer can be moved, resized, rotated, faded, locked, hidden and reordered.
 
-Each collage has a 6-character code. On the booth: admin panel → *Layouts & frames* → **Importer un collage** → the
-code. No second login and no review: whoever can open the booth's admin panel can use any code. Typing a code again
-fetches the latest version. Collages are deleted by the API one year after they were created.
+Every collage belongs to an **event** (name, date, photo format, print limit, photo approval), which holds up to 6
+collages (the booth's custom layout slots). The flow: create or open an event → its page shows the event's code and
+its collages → **Nouveau collage** → edit → **Enregistrer** (then back to the event, or on to another collage). A new
+collage can only be created inside an event; deleting an event deletes its collages (after a confirmation listing
+them).
+
+There is **one code per event**, the only code the site shows. On the booth: home screen → *Choisir l'évènement* →
+**Importer avec un code** → the event's code: the event arrives with all its collages. After changing or adding a
+collage, the booth gets it when its event is refreshed: **Admin → Événement → Mettre à jour**. No second login and no
+review: whoever can open the booth's admin panel can use any code. Collages are deleted by the API one year after they
+were created.
+
+(Each collage still has an internal code in the API: the booth downloads every collage of the event with it, and
+booths installed before events keep importing collages that way. The site never shows it.)
 
 The site is in French, in the Transat app's dark theme (Poppins, orange `#ec7f32`).
 
@@ -19,7 +30,9 @@ The site is in French, in the Transat app's dark theme (Poppins, orange `#ec7f32
 - The API (`transat-backend`, `/photobooth/studio/*`) stores the document (layers in canvas pixels) and its pictures.
   Texts are drawn to transparent PNGs by the browser on save (`app/lib/studio.ts`), so the booth only draws pictures
   and photos — what you see in the editor is what prints.
-- `app/lib/studio.ts` holds the types, the API client and the renderer; `app/routes/editor.tsx` the editor.
+- `app/lib/studio.ts` holds the types, the API client and the renderer; `app/routes/home.tsx` the events,
+  `app/routes/event.tsx` an event (code, collages, settings), `app/routes/new.tsx` the layout picker (needs
+  `?event=<id>`), `app/routes/editor.tsx` the editor (autosaves; **Enregistrer** saves now and offers what next).
 - Example results for each layout: drop pictures in `public/studio-examples/<LAYOUT>/` (see the README there).
 
 ## Layouts

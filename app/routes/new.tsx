@@ -26,18 +26,21 @@ export default function NewDesign() {
 function PresetPicker() {
     const {examples} = useLoaderData<typeof loader>();
     const navigate = useNavigate();
-    // From an event's page: the collage goes in it, and starts from the event's photo format.
+    // A collage always goes in an event: the one given in the address, whose photo format it starts from.
     const [params] = useSearchParams();
-    const eventId = Number(params.get("event")) || undefined;
+    const eventId = Number(params.get("event")) || 0;
     const [event, setEvent] = useState<StudioEvent | null>(null);
     const [aspect, setAspect] = useState<PhotoAspect>("RATIO_3_2");
     useEffect(() => {
-        if (!eventId) return;
+        if (!eventId) {
+            navigate("/?collage=1", {replace: true});
+            return;
+        }
         studioApi.event(eventId).then((e) => {
             setEvent(e);
             setAspect(e.photo_aspect);
-        }).catch(() => undefined);
-    }, [eventId]);
+        }).catch(() => navigate("/?collage=1", {replace: true}));
+    }, [eventId, navigate]);
     const presets = useMemo(() => boothPresets(aspect), [aspect]);
     const [error, setError] = useState("");
     const [creating, setCreating] = useState<string | null>(null);
@@ -60,11 +63,12 @@ function PresetPicker() {
         <div className="min-h-screen">
             <Header/>
             <main className="mx-auto max-w-6xl px-4 py-8">
-                <Link to={eventId ? `/evenement/${eventId}` : "/"} className="inline-flex items-center gap-2 text-sm text-muted hover:text-text">
-                    <FaArrowLeft/> {eventId ? (event?.name ?? "L'évènement") : "Mes évènements"}
+                <Link to={`/evenement/${eventId}`} className="inline-flex items-center gap-2 text-sm text-muted hover:text-text">
+                    <FaArrowLeft/> {event?.name ?? "L'évènement"}
                 </Link>
                 <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
                     <div>
+                        <p className="text-xs uppercase tracking-wider text-tertiary">Nouveau collage{event ? ` · ${event.name}` : ""}</p>
                         <h1 className="text-2xl font-bold">Choisis une mise en page</h1>
                         <p className="mt-1 text-sm text-muted">
                             Les mêmes que sur la borne. Tout reste modifiable ensuite : photos, fond, images et textes.

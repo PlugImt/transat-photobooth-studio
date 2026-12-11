@@ -71,22 +71,27 @@ function Choice({active, onClick, icon, title, text}:
     );
 }
 
-/** On the booth: how to bring the event in. */
-export function BoothSteps({code}: { code?: string }) {
+/** On the booth: how to bring the event in, then how to get the changes. */
+export function BoothSteps() {
     const steps = [
-        "Sur l'écran d'accueil de la borne, touche « Choisir l'évènement ».",
-        "Touche « Importer avec un code » et saisis le code PIN de la borne.",
-        code ? `Tape le code ${code.slice(0, 3)} ${code.slice(3)} : l'évènement et ses collages sont installés.` : "Tape le code de l'évènement : il arrive avec tous ses collages.",
-        "Ensuite la borne se tient à jour toute seule : modifie ici, elle suit.",
+        "Sur l'écran d'accueil de la borne, touche « Choisir l'évènement », puis « Importer avec un code » (code PIN de la borne demandé).",
+        "Tape le code de l'évènement : il arrive avec tous ses collages.",
     ];
     return (
-        <ol className="flex flex-col gap-2">
-            {steps.map((s, i) => (
-                <li key={i} className="flex gap-3 text-sm">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/25 text-xs font-bold text-primary">{i + 1}</span>
-                    <span className="text-muted">{s}</span>
-                </li>
-            ))}
-        </ol>
+        <div className="flex flex-col gap-3">
+            <ol className="flex flex-col gap-2">
+                {steps.map((s, i) => (
+                    <li key={i} className="flex gap-3 text-sm">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/25 text-xs font-bold text-primary">{i + 1}</span>
+                        <span className="text-muted">{s}</span>
+                    </li>
+                ))}
+            </ol>
+            <p className="rounded-lg bg-page/70 px-3 py-2 text-sm text-muted">
+                <span className="font-semibold text-text">Tu modifies un collage ou en ajoutes un ?</span> Enregistre ici, puis
+                sur la borne : <span className="font-semibold text-text">Admin → Événement → Mettre à jour</span>. Le code ne
+                change pas.
+            </p>
+        </div>
     );
 }

@@ -56,11 +56,12 @@ export interface DesignAsset {
 
 export interface DesignSummary {
     id: number;
+    /** Internal: the booths download the collage with it. Never shown: the event's code is the only one people see. */
     code: string;
     name: string;
     preset: string;
-    /** The event the collage belongs to, if any. */
-    event_id: number | null;
+    /** The event the collage belongs to: every collage is in one. */
+    event_id: number;
     revision: number;
     width: number;
     height: number;
@@ -190,6 +191,7 @@ export function setToken(token: string | null) {
 /** A collage of an event, as the event lists it. */
 export interface EventDesign {
     id: number;
+    /** Internal, like DesignSummary.code. */
     code: string;
     name: string;
     revision: number;
@@ -198,7 +200,8 @@ export interface EventDesign {
     updated_at: string;
 }
 
-/** An event: a folder of collages with the settings the booth applies, brought to a booth with its code. */
+/** An event: up to MAX_EVENT_DESIGNS collages with the settings the booth applies. Its code, typed on a booth, brings
+ * the whole event in: it is the only code people see. */
 export interface StudioEvent {
     id: number;
     code: string;
@@ -249,6 +252,7 @@ function frenchError(status: number, message: string): string {
     if (message === "event name is required") return "Donne un nom à l'évènement.";
     if (message.includes("event date")) return "Choisis une date.";
     if (message === "event not found") return "Cet évènement n'existe plus.";
+    if (message.includes("belongs to an event")) return "Un collage fait toujours partie d'un évènement : choisis-en un ou crée-le d'abord.";
     if (status === 413) return "Fichier trop lourd.";
     if (status === 429) return "Trop de requêtes, patiente quelques secondes.";
     if (message === "Invalid credentials") return "Email ou mot de passe incorrect.";
@@ -289,9 +293,10 @@ export const studioApi = {
     login: (email: string, password: string) => call<{ token: string }>("POST", "auth/login", {email, password}),
     list: () => call<{ designs: DesignSummary[]; lifetime_days: number }>("GET", "photobooth/studio/designs"),
     get: (id: number) => call<Design>("GET", `photobooth/studio/designs/${id}`),
-    create: (name: string, preset: string, document: DesignDocument, eventId?: number) =>
-        call<Design>("POST", "photobooth/studio/designs", {name, preset, document, event_id: eventId ?? 0}),
-    /** Puts a collage in an event, or takes it out with 0. */
+    /** Creates a collage in an event (required). */
+    create: (name: string, preset: string, document: DesignDocument, eventId: number) =>
+        call<Design>("POST", "photobooth/studio/designs", {name, preset, document, event_id: eventId}),
+    /** Moves a collage to another event (it never leaves events altogether). */
     moveDesign: (id: number, eventId: number) => call<Design>("PUT", `photobooth/studio/designs/${id}/event`, {event_id: eventId}),
     events: () => call<{ events: StudioEvent[]; max_designs: number }>("GET", "photobooth/studio/events"),
     event: (id: number) => call<StudioEvent>("GET", `photobooth/studio/events/${id}`),

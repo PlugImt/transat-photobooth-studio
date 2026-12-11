@@ -8,7 +8,7 @@ import {
     type DesignSummary, formatCode, formatDay, MAX_EVENT_DESIGNS, type StudioEvent, type StudioEventInput, studioApi,
 } from "../lib/studio";
 import {Button, Card, Modal, Spinner} from "../lib/ui";
-import {DesignCard, Header, Thumb} from "./home";
+import {DesignCard, Header} from "./home";
 
 export default function EventPage() {
     return (
@@ -34,7 +34,6 @@ function EventEditor() {
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const [saved, setSaved] = useState(false);
-    const [adding, setAdding] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const [deletingDesign, setDeletingDesign] = useState<DesignSummary | null>(null);
     const [copied, setCopied] = useState(false);
@@ -135,8 +134,8 @@ function EventEditor() {
     // In the booth's order (the event's), not the list's.
     const order = new Map(event.designs.map((d, i) => [d.id, i]));
     const inEvent = designs.filter((d) => d.event_id === id).sort((a, b) => (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99));
-    const loose = designs.filter((d) => d.event_id === null);
     const full = inEvent.length >= MAX_EVENT_DESIGNS;
+    const plural = inEvent.length > 1 ? "s" : "";
 
     return (
         <div className="min-h-screen">
@@ -145,6 +144,7 @@ function EventEditor() {
                 <Link to="/" className="inline-flex items-center gap-2 text-sm text-muted hover:text-text"><FaArrowLeft/> Mes évènements</Link>
                 <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
                     <div className="min-w-0">
+                        <p className="text-xs uppercase tracking-wider text-tertiary">Évènement</p>
                         <h1 className="truncate text-2xl font-bold">{event.name}</h1>
                         <p className="mt-1 text-sm text-muted first-letter:uppercase">{formatDay(event.date)}</p>
                     </div>
@@ -155,95 +155,90 @@ function EventEditor() {
 
                 {error && <p className="mt-6 rounded-lg bg-destructive/15 px-4 py-3 text-sm text-destructive">{error}</p>}
 
-                <div className="mt-6 grid gap-5 lg:grid-cols-[1fr_360px]">
-                    <Card className="py-5">
-                        <h2 className="mb-4 text-lg font-semibold">Réglages</h2>
-                        <EventForm value={form} onChange={setForm}/>
-                        <div className="mt-5 flex items-center justify-end gap-3 border-t border-line pt-4">
-                            {saved && <span className="inline-flex items-center gap-1.5 text-sm text-success"><FaCheck/> Enregistré</span>}
-                            {dirty && <Button variant="ghost" disabled={busy} onClick={() => setForm(inputOf(event))}>Annuler</Button>}
-                            <Button loading={busy && dirty} disabled={!dirty || !form.name.trim()} onClick={save}>Enregistrer</Button>
-                        </div>
-                    </Card>
-
-                    <Card className="flex flex-col gap-4 py-5">
-                        <div>
-                            <h2 className="text-lg font-semibold">Code de l'évènement</h2>
-                            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-page/70 px-4 py-3">
-                                <span className="whitespace-nowrap font-mono text-2xl font-bold tracking-[0.2em] text-primary xl:text-3xl">{formatCode(event.code)}</span>
-                                <Button variant="ghost" size="sm" onClick={copyCode}>{copied ? <FaCheck/> : <FaCopy/>} {copied ? "Copié" : "Copier"}</Button>
-                            </div>
-                        </div>
-                        <BoothSteps code={event.code}/>
-                    </Card>
-                </div>
+                <Card className="mt-6 grid gap-6 py-5 md:grid-cols-[auto_1fr] md:items-center">
+                    <div className="flex flex-col items-center gap-2 rounded-xl bg-page/70 px-6 py-4 text-center">
+                        <span className="text-xs uppercase tracking-wider text-muted">Code à taper sur la borne</span>
+                        <span className="whitespace-nowrap font-mono text-4xl font-bold tracking-[0.25em] text-primary">{formatCode(event.code)}</span>
+                        <Button variant="ghost" size="sm" onClick={copyCode}>{copied ? <FaCheck/> : <FaCopy/>} {copied ? "Copié" : "Copier"}</Button>
+                    </div>
+                    <div>
+                        <p className="mb-3 text-sm">
+                            Un seul code pour tout l'évènement : il installe tous ses collages sur la borne.
+                        </p>
+                        <BoothSteps/>
+                    </div>
+                </Card>
 
                 <div className="mt-10 flex flex-wrap items-end justify-between gap-3">
                     <div>
-                        <h2 className="text-xl font-bold">Collages <span className="text-muted">{inEvent.length}/{MAX_EVENT_DESIGNS}</span></h2>
+                        <h2 className="text-xl font-bold">Collages de l'évènement <span className="text-muted">{inEvent.length}/{MAX_EVENT_DESIGNS}</span></h2>
                         <p className="mt-1 text-sm text-muted">
-                            Sur la borne, l'évènement ne propose que ces collages, dans cet ordre.
+                            Les invités choisissent parmi ces collages sur la borne, dans cet ordre. Chaque collage est gardé un
+                            an après sa création.
                         </p>
                     </div>
-                    <div className="flex gap-2">
-                        <Button variant="secondary" disabled={full || loose.length === 0} onClick={() => setAdding(true)}>
-                            Ajouter un collage existant
-                        </Button>
-                        {full
-                            ? <Button disabled><FaPlus/> Nouveau collage</Button>
-                            : <Link to={`/nouveau?event=${id}`}><Button><FaPlus/> Nouveau collage</Button></Link>}
-                    </div>
+                    {full
+                        ? <Button disabled title={`Un évènement contient au plus ${MAX_EVENT_DESIGNS} collages`}><FaPlus/> Nouveau collage</Button>
+                        : <Link to={`/nouveau?event=${id}`}><Button><FaPlus/> Nouveau collage</Button></Link>}
                 </div>
 
                 {inEvent.length === 0 && (
                     <Card className="mt-6 flex flex-col items-center gap-3 py-12 text-center">
                         <p className="text-lg font-semibold">Aucun collage pour l'instant</p>
                         <p className="max-w-sm text-sm text-muted">
-                            Ajoute au moins un collage : c'est ce que les invités choisiront sur la borne.
+                            Crée au moins un collage : c'est ce que les invités choisiront sur la borne.
                         </p>
-                        <Link to={`/nouveau?event=${id}`}><Button size="lg"><FaPlus/> Créer un collage</Button></Link>
+                        <Link to={`/nouveau?event=${id}`}><Button size="lg"><FaPlus/> Créer le premier collage</Button></Link>
                     </Card>
                 )}
                 {inEvent.length > 0 && (
                     <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                         {inEvent.map((d) => (
-                            <DesignCard key={d.id} design={d} busy={busy} onDuplicate={() => duplicate(d)}
-                                        onUnfile={() => act(() => studioApi.moveDesign(d.id, 0))}
+                            <DesignCard key={d.id} design={d} busy={busy} onDuplicate={full ? undefined : () => duplicate(d)}
                                         onDelete={() => setDeletingDesign(d)}/>
                         ))}
                     </div>
                 )}
-            </main>
 
-            <Modal open={adding} onClose={() => setAdding(false)} title="Ajouter un collage existant" wide>
-                <div className="grid gap-3 sm:grid-cols-3">
-                    {loose.map((d) => (
-                        <button key={d.id} type="button" disabled={busy}
-                                onClick={() => act(() => studioApi.moveDesign(d.id, id)).then(() => setAdding(false))}
-                                className="flex cursor-pointer flex-col gap-2 rounded-xl border-[1.5px] border-line p-3 text-left transition-colors hover:border-primary/60 disabled:cursor-wait">
-                            <div className="flex h-28 items-center justify-center rounded-lg bg-page/60 p-2"><Thumb design={d}/></div>
-                            <span className="truncate text-sm font-semibold">{d.name}</span>
-                            <span className="text-xs text-muted">{d.photo_count} photo{d.photo_count > 1 ? "s" : ""}</span>
-                        </button>
-                    ))}
-                </div>
-            </Modal>
+                <Card className="mt-10 py-5">
+                    <h2 className="mb-4 text-lg font-semibold">Réglages de l'évènement</h2>
+                    <EventForm value={form} onChange={setForm}/>
+                    <div className="mt-5 flex items-center justify-end gap-3 border-t border-line pt-4">
+                        {saved && <span className="inline-flex items-center gap-1.5 text-sm text-success"><FaCheck/> Enregistré</span>}
+                        {dirty && <Button variant="ghost" disabled={busy} onClick={() => setForm(inputOf(event))}>Annuler</Button>}
+                        <Button loading={busy && dirty} disabled={!dirty || !form.name.trim()} onClick={save}>Enregistrer</Button>
+                    </div>
+                </Card>
+            </main>
 
             <Modal open={deleting} onClose={() => setDeleting(false)} title="Supprimer cet évènement ?">
                 <p className="text-sm text-muted">
-                    Le code {formatCode(event.code)} ne marchera plus. Ses {inEvent.length} collage{inEvent.length > 1 ? "s" : ""} ne
-                    sont pas supprimés : ils restent dans « Collages hors évènement ». Les bornes qui l'ont déjà gardent leur copie.
+                    L'évènement <span className="font-semibold text-text">{event.name}</span>
+                    {inEvent.length > 0
+                        ? <> et {inEvent.length > 1 ? "ses" : "son"} <span className="font-semibold text-text">{inEvent.length > 1 ? `${inEvent.length} collages` : "collage"}</span> seront
+                            supprimés définitivement :</>
+                        : " sera supprimé définitivement."}
                 </p>
-                <div className="mt-6 flex justify-end gap-2">
+                {inEvent.length > 0 && (
+                    <ul className="mt-2 list-disc pl-5 text-sm text-muted">
+                        {inEvent.map((d) => <li key={d.id}>{d.name}</li>)}
+                    </ul>
+                )}
+                <p className="mt-3 text-sm text-muted">
+                    Le code {formatCode(event.code)} ne marchera plus. Les bornes qui ont déjà l'évènement gardent leur copie.
+                </p>
+                <div className="mt-6 flex flex-wrap justify-end gap-2">
                     <Button variant="ghost" onClick={() => setDeleting(false)}>Annuler</Button>
-                    <Button variant="destructive" loading={busy} onClick={removeEvent}>Supprimer</Button>
+                    <Button variant="destructive" loading={busy} onClick={removeEvent}>
+                        {inEvent.length > 0 ? `Tout supprimer (${inEvent.length} collage${plural})` : "Supprimer l'évènement"}
+                    </Button>
                 </div>
             </Modal>
 
             <Modal open={!!deletingDesign} onClose={() => setDeletingDesign(null)} title="Supprimer ce collage ?">
                 <p className="text-sm text-muted">
-                    « {deletingDesign?.name} » et ses images seront supprimés définitivement. Pour le garder ailleurs,
-                    retire-le plutôt de l'évènement.
+                    « {deletingDesign?.name} » et ses images seront supprimés définitivement. Les bornes qui l'ont déjà
+                    gardent leur copie.
                 </p>
                 <div className="mt-6 flex justify-end gap-2">
                     <Button variant="ghost" onClick={() => setDeletingDesign(null)}>Annuler</Button>
@@ -257,4 +252,3 @@ function EventEditor() {
         </div>
     );
 }
-
