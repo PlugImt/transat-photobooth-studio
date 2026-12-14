@@ -117,12 +117,6 @@ export const BLANK_PRESETS: Preset[] = [
 
 export type PhotoAspect = "RATIO_3_2" | "RATIO_4_3" | "RATIO_16_9";
 
-export const PHOTO_ASPECTS: { id: PhotoAspect; label: string; hint: string }[] = [
-    {id: "RATIO_3_2", label: "3:2", hint: "Appareil reflex"},
-    {id: "RATIO_4_3", label: "4:3", hint: "Tablette"},
-    {id: "RATIO_16_9", label: "16:9", hint: "Webcam"},
-];
-
 /** The tablet's own layouts for a photo ratio, copied from the booth app (scripts/sync-booth-presets.mjs). */
 export function boothPresets(aspect: PhotoAspect): Preset[] {
     const layouts = (boothCatalog as LayoutCatalog).aspects[aspect] ?? [];

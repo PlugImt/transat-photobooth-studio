@@ -5,7 +5,7 @@ import {FaArrowLeft} from "react-icons/fa";
 import {RequireLogin} from "../lib/auth";
 import {studioExamples} from "../lib/examples.server";
 import {
-    BLANK_PRESETS, boothPresets, documentFromPreset, PHOTO_ASPECTS, type PhotoAspect, photoTint, type Preset, studioApi,
+    BLANK_PRESETS, boothPresets, documentFromPreset, type PhotoAspect, photoTint, type Preset, studioApi,
     type StudioEvent,
 } from "../lib/studio";
 import {Button, Card, Modal} from "../lib/ui";
@@ -26,7 +26,7 @@ export default function NewDesign() {
 function PresetPicker() {
     const {examples} = useLoaderData<typeof loader>();
     const navigate = useNavigate();
-    // A collage always goes in an event: the one given in the address, whose photo format it starts from.
+    // A collage always goes in an event: the one given in the address, whose layouts it starts from.
     const [params] = useSearchParams();
     const eventId = Number(params.get("event")) || 0;
     const [event, setEvent] = useState<StudioEvent | null>(null);
@@ -73,18 +73,6 @@ function PresetPicker() {
                         <p className="mt-1 text-sm text-muted">
                             Les mêmes que sur la borne. Tout reste modifiable ensuite : photos, fond, images et textes.
                         </p>
-                    </div>
-                    <div>
-                        <p className="mb-1.5 text-xs text-tertiary">Format des photos de la borne</p>
-                        <div className="flex rounded-lg border-[1.5px] border-line bg-card p-1">
-                            {PHOTO_ASPECTS.map((a) => (
-                                <button key={a.id} type="button" onClick={() => setAspect(a.id)} title={a.hint}
-                                        className={`cursor-pointer rounded-md px-3 py-1.5 text-sm font-semibold transition-colors ${
-                                            aspect === a.id ? "bg-primary text-page" : "text-muted hover:text-text"}`}>
-                                    {a.label}
-                                </button>
-                            ))}
-                        </div>
                     </div>
                 </div>
                 {error && <p className="mt-6 rounded-lg bg-destructive/15 px-4 py-3 text-sm text-destructive">{error}</p>}

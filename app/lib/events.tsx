@@ -1,8 +1,8 @@
-// What the studio edits of an event: name, date, photo format, print limit and whether pictures wait for an
+// What the studio edits of an event: name, date, print limit and whether pictures wait for an
 // approval before reaching the gallery.
 import {FaCheck, FaHourglassHalf} from "react-icons/fa";
 
-import {MAX_PRINTS, PHOTO_ASPECTS, type StudioEventInput} from "./studio";
+import {MAX_PRINTS, type StudioEventInput} from "./studio";
 import {cn, Input} from "./ui";
 
 export function EventForm({value, onChange}: { value: StudioEventInput; onChange: (v: StudioEventInput) => void }) {
@@ -17,18 +17,6 @@ export function EventForm({value, onChange}: { value: StudioEventInput; onChange
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                    <p className="mb-1.5 text-sm text-muted">Format des photos</p>
-                    <div className="flex rounded-lg border-[1.5px] border-line bg-input p-1">
-                        {PHOTO_ASPECTS.map((a) => (
-                            <button key={a.id} type="button" onClick={() => set("photo_aspect", a.id)} title={a.hint}
-                                    className={cn("flex-1 cursor-pointer rounded-md px-3 py-2 text-sm font-semibold transition-colors",
-                                        value.photo_aspect === a.id ? "bg-primary text-page" : "text-muted hover:text-text")}>
-                                {a.label}
-                            </button>
-                        ))}
-                    </div>
-                </div>
                 <div>
                     <p className="mb-1.5 text-sm text-muted">Tirages max. par session</p>
                     <div className="flex h-[46px] items-center gap-3 rounded-lg bg-input px-3">
